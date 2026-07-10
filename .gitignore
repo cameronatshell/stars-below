@@ -92,3 +92,6 @@ InitTestScene*.unity*
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Cursor local configuration (agent orchestration, rules, etc.)
+.cursor/
