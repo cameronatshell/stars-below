@@ -301,11 +301,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ShaftCamera
   target: {fileID: 905083358}
-  orbitDistance: 30
-  orthoSize: 15
-  verticalSmoothTime: 0.2
-  horizontalSmoothTime: 0.15
-  verticalOffset: 2
+  distance: 12
+  height: 4
+  fieldOfView: 50
+  followSmoothTime: 0.2
+  lookHeightOffset: 1.5
 --- !u!1 &619394800
 GameObject:
   m_ObjectHideFlags: 0
@@ -507,6 +507,7 @@ MonoBehaviour:
   moveSpeed: 8
   acceleration: 60
   deceleration: 50
+  movementMode: 0
   jumpForce: 7
   doubleJumpForce: 12
   maxAirJumps: 1
@@ -519,6 +520,11 @@ MonoBehaviour:
   groundLayer:
     serializedVersion: 2
     m_Bits: 64
+  animator: {fileID: 0}
+  visualRoot: {fileID: 0}
+  turnSpeed: 10
+  attackDuration: 0.5
+  meleeAttacker: {fileID: 0}
 --- !u!114 &905083354
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -667,7 +673,6 @@ MonoBehaviour:
   climbSpeed: 5
   minRopeLength: 1
   ropeWidth: 0.05
-  wrapCheckRadius: 0.1
   wrapOffset: 0.1
   minWrapDistance: 0.3
   swingNudge: 30
@@ -942,7 +947,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2023309366}
-  - component: {fileID: 2023309367}
   m_Layer: 0
   m_Name: ShaftGenerator
   m_TagString: Untagged
@@ -965,18 +969,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 902431179}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &2023309367
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2023309365}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a7f44374379a39d46a483fc2f64d2f03, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ShaftGenerator
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

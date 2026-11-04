@@ -63,7 +63,6 @@ public class LevelChangeTrigger : MonoBehaviour
     private float hideTimer;
     private bool playerInTrigger;
     private PlayerInput playerInput;
-    private Collider cachedPlayerCollider;
     private Renderer[] doorRenderers;
     private int lastFacingIndex = -1;
 
@@ -140,7 +139,6 @@ public class LevelChangeTrigger : MonoBehaviour
 
             case DoorEntryMode.RequireUp:
                 playerInTrigger = true;
-                cachedPlayerCollider = other;
                 playerInput = other.GetComponent<PlayerInput>()
                            ?? other.GetComponentInParent<PlayerInput>();
                 break;
@@ -152,7 +150,6 @@ public class LevelChangeTrigger : MonoBehaviour
         if (!other.CompareTag("Player")) return;
         playerInTrigger = false;
         playerInput = null;
-        cachedPlayerCollider = null;
     }
 
     private void CheckProximityForRequireUp()

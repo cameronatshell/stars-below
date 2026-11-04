@@ -1274,7 +1274,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2023309366}
-  - component: {fileID: 2023309367}
   m_Layer: 0
   m_Name: ShaftGenerator
   m_TagString: Untagged
@@ -1297,106 +1296,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 902431179}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &2023309367
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2023309365}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a7f44374379a39d46a483fc2f64d2f03, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ShaftGenerator
-  player: {fileID: 0}
-  shaftRadius: 6
-  sectionHeight: 30
-  wallThickness: 0.3
-  sectionsBelow: 3
-  sectionsAbove: 2
-  platformThickness: 0.5
-  platformMinWidth: 2
-  platformMaxWidth: 5
-  platformMinDepth: 1
-  platformMaxDepth: 2.5
-  minVerticalSpacing: 3
-  maxVerticalSpacing: 7
-  grapplePointChance: 0.6
-  grapplePointHeight: 2.5
-  maxUnsafeGap: 10
-  themes:
-  - name: Surface
-    startDepth: 0
-    platformColor:
-      r: 0.45
-      g: 0.3
-      b: 0.15
-      a: 1
-    wallColor:
-      r: 0.55
-      g: 0.4
-      b: 0.25
-      a: 1
-  - name: Cavern
-    startDepth: 200
-    platformColor:
-      r: 0.35
-      g: 0.35
-      b: 0.4
-      a: 1
-    wallColor:
-      r: 0.25
-      g: 0.25
-      b: 0.3
-      a: 1
-  - name: Crystal
-    startDepth: 500
-    platformColor:
-      r: 0.3
-      g: 0.2
-      b: 0.5
-      a: 1
-    wallColor:
-      r: 0.2
-      g: 0.15
-      b: 0.35
-      a: 1
-  - name: Magma
-    startDepth: 1000
-    platformColor:
-      r: 0.5
-      g: 0.15
-      b: 0.05
-      a: 1
-    wallColor:
-      r: 0.3
-      g: 0.1
-      b: 0.05
-      a: 1
-  - name: Void
-    startDepth: 2000
-    platformColor:
-      r: 0.1
-      g: 0.1
-      b: 0.15
-      a: 1
-    wallColor:
-      r: 0.05
-      g: 0.05
-      b: 0.08
-      a: 1
-  surfaceExtent: 25
-  surfaceThickness: 1
-  surfaceColor:
-    r: 0.35
-    g: 0.55
-    b: 0.2
-    a: 1
-  groundLayerIndex: 6
-  wallLayerIndex: 7
-  lastWall: 0
-  surfaceRoot: {fileID: 0}
 --- !u!1 &2124310595
 GameObject:
   m_ObjectHideFlags: 0

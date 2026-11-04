@@ -2,6 +2,18 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
+/// Selects how player input maps to world-space movement.
+/// </summary>
+public enum MovementMode
+{
+    /// <summary>Single-axis movement locked to the current view's lateral axis; depth is snapped to the view plane.</summary>
+    Lateral,
+
+    /// <summary>Two-axis planar movement using both stick axes; the view-plane depth-lock is disabled.</summary>
+    Free
+}
+
+/// <summary>
 /// 3D player controller for the Fez-style rotating shaft.
 ///
 /// Movement is always relative to the current camera facing — left/right input maps
@@ -13,13 +25,13 @@ using UnityEngine.InputSystem;
 ///   - Rigidbody  (3D, NOT 2D)  — UseGravity on, FreezeRotation on all axes
 ///   - CapsuleCollider (or similar 3D collider)
 ///   - PlayerInput  with actions: Move, Jump, Attack, Grapple, RotateLeft, RotateRight
-///   - Animator + SpriteRenderer on a child object
+///   - 3D character model (e.g. Starter Assets PlayerArmature) parented under the
+///     Player; assign its Animator + visual root in the inspector
 ///   - GrappleRope component on same GameObject
 ///   - Empty child "GroundCheck" positioned at the feet
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 [RequireComponent(typeof(PlayerInput))]
-[RequireComponent(typeof(Animator))]
 [RequireComponent(typeof(GrappleRope))]
 public class Player : MonoBehaviour
 {
@@ -27,6 +39,7 @@ public class Player : MonoBehaviour
     [SerializeField] private float moveSpeed = 8f;
     [SerializeField] private float acceleration = 60f;
     [SerializeField] private float deceleration = 50f;
+    [SerializeField] private MovementMode movementMode = MovementMode.Lateral;
 
     [Header("Jump")]
     [SerializeField] private float jumpForce = 14f;
@@ -42,9 +55,16 @@ public class Player : MonoBehaviour
     [SerializeField] private float groundCheckRadius = 0.15f;
     [SerializeField] private LayerMask groundLayer;
 
+    [Header("Visuals")]
+    [SerializeField] private Animator animator;
+    [SerializeField] private Transform visualRoot;
+    [SerializeField] private float turnSpeed = 10f;
+
+    [Header("Attack")]
+    [SerializeField] private float attackDuration = 0.5f;
+    [SerializeField] private MeleeAttacker meleeAttacker;
+
     private Rigidbody rb;
-    private Animator animator;
-    private SpriteRenderer spriteRenderer;
     private GrappleRope grappleRope;
     private WorldRotationManager rotationManager;
 
@@ -55,6 +75,8 @@ public class Player : MonoBehaviour
     private float jumpBufferTimer;
     private bool isFacingRight = true;
     private bool isAttacking;
+    private float attackTimer;
+    private bool jumpTriggered;
     private int airJumpsLeft;
 
     // Preserve the player's lateral coordinate across rotation frames so that
@@ -65,9 +87,20 @@ public class Player : MonoBehaviour
     private int lastFacingIndex;
 
     private static readonly int AnimSpeed = Animator.StringToHash("Speed");
-    private static readonly int AnimVelocityY = Animator.StringToHash("VelocityY");
-    private static readonly int AnimIsGrounded = Animator.StringToHash("IsGrounded");
-    private static readonly int AnimAttack = Animator.StringToHash("Attack");
+    private static readonly int AnimMotionSpeed = Animator.StringToHash("MotionSpeed");
+    private static readonly int AnimGrounded = Animator.StringToHash("Grounded");
+    private static readonly int AnimJump = Animator.StringToHash("Jump");
+    private static readonly int AnimFreeFall = Animator.StringToHash("FreeFall");
+
+    public MovementMode CurrentMode => movementMode;
+
+    /// <summary>Current player activity magnitude (world-space speed), for <see cref="WorldClock"/>.</summary>
+    public float ActivitySpeed => rb != null ? rb.linearVelocity.magnitude : 0f;
+
+    public void SetMovementMode(MovementMode mode)
+    {
+        movementMode = mode;
+    }
 
     void Awake()
     {
@@ -79,9 +112,17 @@ public class Player : MonoBehaviour
         rb.useGravity = true;
         rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
 
-        animator = GetComponent<Animator>();
+        if (animator == null)
+            animator = GetComponentInChildren<Animator>();
+        if (visualRoot == null && animator != null)
+            visualRoot = animator.transform;
+        if (animator != null)
+            animator.applyRootMotion = false;
+
         grappleRope = GetComponent<GrappleRope>();
-        spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+
+        if (meleeAttacker == null)
+            meleeAttacker = GetComponent<MeleeAttacker>();
 
         var playerInput = GetComponent<PlayerInput>();
         playerInput.actions.Disable();
@@ -117,8 +158,9 @@ public class Player : MonoBehaviour
         HandleJump();
         HandleFlip();
         HandleGrappleClimb();
+        HandleAttackTimer();
         UpdateAnimator();
-        BillboardSprite();
+        UpdateVisualRotation();
     }
 
     void FixedUpdate()
@@ -139,11 +181,14 @@ public class Player : MonoBehaviour
             ApplyGravityModifiers();
         }
 
-        if (!grappleRope.IsGrappling)
+        if (movementMode == MovementMode.Lateral)
         {
-            ProjectDepth();
+            if (!grappleRope.IsGrappling)
+            {
+                ProjectDepth();
+            }
+            ZeroDepthVelocity();
         }
-        ZeroDepthVelocity();
     }
 
     #region Input Callbacks (PlayerInput via Send Messages)
@@ -171,7 +216,8 @@ public class Player : MonoBehaviour
         if (value.isPressed && isGrounded && !isAttacking)
         {
             isAttacking = true;
-            animator.SetTrigger(AnimAttack);
+            attackTimer = attackDuration;
+            meleeAttacker?.TryAttack();
         }
     }
 
@@ -204,6 +250,16 @@ public class Player : MonoBehaviour
     public void OnAttackFinished()
     {
         isAttacking = false;
+        attackTimer = 0f;
+    }
+
+    private void HandleAttackTimer()
+    {
+        if (!isAttacking) return;
+
+        attackTimer -= Time.deltaTime;
+        if (attackTimer <= 0f)
+            isAttacking = false;
     }
 
     #endregion
@@ -212,26 +268,30 @@ public class Player : MonoBehaviour
 
     private void OnWorldRotationStarted()
     {
-        // Save the lateral coordinate for the facing we're leaving
-        if (lastFacingIndex % 2 == 0)
-            savedX = rb.position.x;
-        else
-            savedZ = rb.position.z;
-
-        // FacingIndex is already the NEW value — restore immediately so the
-        // player is in the correct position before the camera starts rotating.
         int newFacing = rotationManager.FacingIndex;
-        if (newFacing % 2 == 0 && savedX.HasValue)
+
+        if (movementMode == MovementMode.Lateral)
         {
-            Vector3 pos = rb.position;
-            pos.x = savedX.Value;
-            rb.position = pos;
-        }
-        else if (newFacing % 2 == 1 && savedZ.HasValue)
-        {
-            Vector3 pos = rb.position;
-            pos.z = savedZ.Value;
-            rb.position = pos;
+            // Save the lateral coordinate for the facing we're leaving
+            if (lastFacingIndex % 2 == 0)
+                savedX = rb.position.x;
+            else
+                savedZ = rb.position.z;
+
+            // FacingIndex is already the NEW value — restore immediately so the
+            // player is in the correct position before the camera starts rotating.
+            if (newFacing % 2 == 0 && savedX.HasValue)
+            {
+                Vector3 pos = rb.position;
+                pos.x = savedX.Value;
+                rb.position = pos;
+            }
+            else if (newFacing % 2 == 1 && savedZ.HasValue)
+            {
+                Vector3 pos = rb.position;
+                pos.z = savedZ.Value;
+                rb.position = pos;
+            }
         }
 
         lastFacingIndex = newFacing;
@@ -322,6 +382,7 @@ public class Player : MonoBehaviour
         {
             coyoteTimer = coyoteTime;
             airJumpsLeft = maxAirJumps;
+            jumpTriggered = false;
         }
         else
         {
@@ -353,6 +414,7 @@ public class Player : MonoBehaviour
                 rb.linearVelocity = vel;
                 jumpBufferTimer = 0f;
                 coyoteTimer = 0f;
+                jumpTriggered = true;
             }
             else if (airJumpsLeft > 0)
             {
@@ -361,6 +423,7 @@ public class Player : MonoBehaviour
                 rb.linearVelocity = vel;
                 jumpBufferTimer = 0f;
                 airJumpsLeft--;
+                jumpTriggered = true;
             }
         }
     }
@@ -379,12 +442,37 @@ public class Player : MonoBehaviour
             ? rotationManager.GetMovementRight()
             : Vector3.right;
 
+        if (movementMode == MovementMode.Free)
+        {
+            ApplyFreeMovement(right);
+            return;
+        }
+
         float currentSpeed = Vector3.Dot(rb.linearVelocity, right);
         float targetSpeed = moveInput.x * moveSpeed;
         float rate = Mathf.Abs(targetSpeed) > 0.01f ? acceleration : deceleration;
         float newSpeed = Mathf.MoveTowards(currentSpeed, targetSpeed, rate * Time.fixedDeltaTime);
 
         rb.linearVelocity += right * (newSpeed - currentSpeed);
+    }
+
+    private void ApplyFreeMovement(Vector3 right)
+    {
+        Vector3 forward = rotationManager != null
+            ? rotationManager.GetViewForward()
+            : Vector3.forward;
+
+        float currentLateral = Vector3.Dot(rb.linearVelocity, right);
+        float targetLateral = moveInput.x * moveSpeed;
+        float lateralRate = Mathf.Abs(targetLateral) > 0.01f ? acceleration : deceleration;
+        float newLateral = Mathf.MoveTowards(currentLateral, targetLateral, lateralRate * Time.fixedDeltaTime);
+
+        float currentDepth = Vector3.Dot(rb.linearVelocity, forward);
+        float targetDepth = moveInput.y * moveSpeed;
+        float depthRate = Mathf.Abs(targetDepth) > 0.01f ? acceleration : deceleration;
+        float newDepth = Mathf.MoveTowards(currentDepth, targetDepth, depthRate * Time.fixedDeltaTime);
+
+        rb.linearVelocity += right * (newLateral - currentLateral) + forward * (newDepth - currentDepth);
     }
 
     private void ApplyGravityModifiers()
@@ -417,26 +505,50 @@ public class Player : MonoBehaviour
             isFacingRight = true;
         else if (lateralVel < -0.1f)
             isFacingRight = false;
-
-        spriteRenderer.flipX = !isFacingRight;
     }
 
-    private void BillboardSprite()
+    private void UpdateVisualRotation()
     {
-        if (spriteRenderer == null || rotationManager == null) return;
-        spriteRenderer.transform.rotation = rotationManager.GetSmoothRotation();
+        if (visualRoot == null) return;
+
+        Vector3 faceDir;
+
+        if (movementMode == MovementMode.Free)
+        {
+            Vector3 horizontalVel = rb.linearVelocity;
+            horizontalVel.y = 0f;
+
+            if (horizontalVel.magnitude < 0.1f) return;
+
+            faceDir = horizontalVel;
+        }
+        else
+        {
+            Vector3 right = rotationManager != null
+                ? rotationManager.GetMovementRight()
+                : Vector3.right;
+
+            faceDir = isFacingRight ? right : -right;
+        }
+
+        if (faceDir.sqrMagnitude < 0.0001f) return;
+
+        float t = 1f - Mathf.Exp(-turnSpeed * Time.deltaTime);
+        visualRoot.rotation = Quaternion.Slerp(visualRoot.rotation, Quaternion.LookRotation(faceDir, Vector3.up), t);
     }
 
     private void UpdateAnimator()
     {
-        Vector3 right = rotationManager != null
-            ? rotationManager.GetMovementRight()
-            : Vector3.right;
+        if (animator == null) return;
 
-        float lateralSpeed = Mathf.Abs(Vector3.Dot(rb.linearVelocity, right));
-        animator.SetFloat(AnimSpeed, lateralSpeed);
-        animator.SetFloat(AnimVelocityY, rb.linearVelocity.y);
-        animator.SetBool(AnimIsGrounded, isGrounded);
+        Vector3 horizontalVel = rb.linearVelocity;
+        horizontalVel.y = 0f;
+
+        animator.SetFloat(AnimSpeed, horizontalVel.magnitude);
+        animator.SetFloat(AnimMotionSpeed, 1f);
+        animator.SetBool(AnimGrounded, isGrounded);
+        animator.SetBool(AnimFreeFall, !isGrounded && rb.linearVelocity.y < 0f);
+        animator.SetBool(AnimJump, jumpTriggered);
     }
 
     #endregion

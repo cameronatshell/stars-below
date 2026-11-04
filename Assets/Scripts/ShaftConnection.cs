@@ -30,6 +30,12 @@ public class ShaftConnection : MonoBehaviour
         var streaming = ShaftStreamingManager.Instance;
         if (streaming == null) return;
 
+        if (targetShaft == null)
+        {
+            Debug.LogWarning("ShaftConnection: targetShaft is not assigned; cannot cross shafts.", this);
+            return;
+        }
+
         Vector3 targetPos = targetShaft.worldOrigin + Vector3.down * targetDepth;
 
         if (useFadeTransition && !string.IsNullOrEmpty(areaDisplayName))

@@ -1,26 +1,27 @@
 using UnityEngine;
 
 /// <summary>
-/// Orthographic camera that orbits the vertical shaft centre and tracks the player's Y position.
+/// Perspective third-person camera that follows the player and sits behind them along the
+/// current world facing, easing/snapping its yaw with the world's 90-degree rotation.
 ///
 /// Setup:
 ///   1. Attach to your Camera GameObject.
 ///   2. Assign the player's Transform as the target.
-///   3. Adjust orbitDistance (how far back the camera sits) and orthoSize to frame the shaft.
+///   3. Adjust distance/height (camera offset behind and above the player) and fieldOfView.
 /// </summary>
 [RequireComponent(typeof(Camera))]
 public class ShaftCamera : MonoBehaviour
 {
     [SerializeField] private Transform target;
-    [SerializeField] private float orbitDistance = 30f;
-    [SerializeField] private float orthoSize = 10f;
-    [SerializeField] private float verticalSmoothTime = 0.2f;
-    [SerializeField] private float horizontalSmoothTime = 0.15f;
-    [SerializeField] private float verticalOffset = 2f;
+    [SerializeField] private float distance = 12f;
+    [SerializeField] private float height = 4f;
+    [SerializeField] private float fieldOfView = 50f;
+    [SerializeField] private float followSmoothTime = 0.2f;
+    [SerializeField] private float lookHeightOffset = 1.5f;
 
     private Camera cam;
-    private Vector3 smoothedTarget;
-    private Vector3 targetVelocity;
+    private Vector3 smoothedFollowPoint;
+    private Vector3 followVelocity;
 
     void Awake()
     {
@@ -28,16 +29,15 @@ public class ShaftCamera : MonoBehaviour
         DontDestroyOnLoad(gameObject);
 
         cam = GetComponent<Camera>();
-        cam.orthographic = true;
-        cam.orthographicSize = orthoSize;
+        cam.orthographic = false;
+        cam.fieldOfView = fieldOfView;
     }
 
     void Start()
     {
         if (target != null)
         {
-            Vector3 lateral = StripDepth(target.position, WorldRotationManager.Instance);
-            smoothedTarget = new Vector3(lateral.x, target.position.y + verticalOffset, lateral.z);
+            smoothedFollowPoint = target.position;
         }
     }
 
@@ -46,25 +46,13 @@ public class ShaftCamera : MonoBehaviour
         var rm = WorldRotationManager.Instance;
         if (rm == null || target == null) return;
 
-        Vector3 lateral = StripDepth(target.position, rm);
-        Vector3 desiredTarget = new Vector3(lateral.x, target.position.y + verticalOffset, lateral.z);
+        Vector3 desiredFollowPoint = target.position;
+        smoothedFollowPoint = Vector3.SmoothDamp(smoothedFollowPoint, desiredFollowPoint, ref followVelocity, followSmoothTime);
 
-        float smoothX = Mathf.SmoothDamp(smoothedTarget.x, desiredTarget.x, ref targetVelocity.x, horizontalSmoothTime);
-        float smoothY = Mathf.SmoothDamp(smoothedTarget.y, desiredTarget.y, ref targetVelocity.y, verticalSmoothTime);
-        float smoothZ = Mathf.SmoothDamp(smoothedTarget.z, desiredTarget.z, ref targetVelocity.z, horizontalSmoothTime);
-        smoothedTarget = new Vector3(smoothX, smoothY, smoothZ);
+        Vector3 offset = rm.GetSmoothRotation() * new Vector3(0f, height, -distance);
+        transform.position = smoothedFollowPoint + offset;
 
-        Vector3 offset = rm.GetSmoothRotation() * new Vector3(0f, 0f, -orbitDistance);
-
-        transform.position = smoothedTarget + offset;
-        transform.LookAt(smoothedTarget, Vector3.up);
-    }
-
-    private static Vector3 StripDepth(Vector3 pos, WorldRotationManager rm)
-    {
-        Vector3 fwd = rm != null
-            ? rm.GetSmoothRotation() * Vector3.forward
-            : Vector3.forward;
-        return pos - fwd * Vector3.Dot(pos, fwd);
+        Vector3 lookPoint = smoothedFollowPoint + Vector3.up * lookHeightOffset;
+        transform.LookAt(lookPoint, Vector3.up);
     }
 }

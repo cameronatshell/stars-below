@@ -27,7 +27,6 @@ public class GrappleRope : MonoBehaviour
     [SerializeField] private float climbSpeed = 5f;
     [SerializeField] private float minRopeLength = 1f;
     [SerializeField] private float ropeWidth = 0.05f;
-    [SerializeField] private float wrapCheckRadius = 0.1f;
     [SerializeField] private float wrapOffset = 0.1f;
     [SerializeField] private float minWrapDistance = 0.3f;
 
@@ -52,7 +51,6 @@ public class GrappleRope : MonoBehaviour
     private Rigidbody rb;
     private WorldRotationManager rotationManager;
 
-    private GrapplePoint currentTarget;
     private bool isGrappling;
     private float totalRopeLength;
     private float maxTotalRopeLength;
@@ -211,7 +209,6 @@ public class GrappleRope : MonoBehaviour
         Vector3 ropeDir = ropeVec / ropeDist;
 
         bool hasPrev = prevPlayerPos != Vector3.zero && prevPlayerPos != playerPos;
-        Vector3 prevFlat = hasPrev ? FlattenToView(prevPlayerPos) : playerFlat;
 
         // OverlapBox spanning the rope segment at all depths — unlike BoxCast
         // this never skips colliders that overlap the starting volume, so the
@@ -446,7 +443,6 @@ public class GrappleRope : MonoBehaviour
             return;
         }
 
-        currentTarget = bestPoint;
         isGrappling = true;
         prevPlayerPos = transform.position;
 
@@ -550,7 +546,6 @@ public class GrappleRope : MonoBehaviour
 
         isGrappling = false;
         isRetracting = false;
-        currentTarget = null;
         prevPlayerPos = Vector3.zero;
         pivots.Clear();
         wrapSigns.Clear();
